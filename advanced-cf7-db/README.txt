@@ -1,19 +1,20 @@
-=== Advanced Contact form 7 DB ===
+=== Vsourz Form Entries for Contact Form 7 ===
 Contributors: vsourz1td
-Tags: contact form 7 db, contact form db, advanced cf7 db, contact form 7, database
-Requires at least: 4.0
-Tested up to: 7.0.2
-Stable tag: 2.1.3
+Tags: contact form 7 db, contact form db, advanced cf7 db, database, form entries
+Requires at least: 5.6
+Tested up to: 7.1
+Stable tag: 2.1.6
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
+Requires Plugins: contact-form-7
 
-Save all contact form 7 form submitted data to the database, View, Ordering, Change field labels and Import/Export data using CSV.
+Save Contact Form 7 submissions to the database and manage entries from the WordPress admin.
 
 == Description ==
 Easy plug & play plugin to store all enquiry details received through website Contact Form 7 forms. Simply install & activate plugin to store all your enquiries in wp-admin.
 
-Every form that is submitted in the website will be captured into database using “Advanced Contact Form 7” plugin. Follow below steps to view form details:
+Every form that is submitted in the website will be captured into database using “Vsourz Form Entries for Contact Form 7” plugin. Follow below steps to view form details:
 
 * Select form from drop-down
 * View all form data for that particular form
@@ -39,7 +40,6 @@ Every form that is submitted in the website will be captured into database using
 * Import form details using CSV
 * Filter to exclude data from creating record in CF7 database
 * Modify form data before creating record in CF7 database
-* Generate shortcode using different parameters to display specific data only. For more details, please refer plugin “Shortcode” screen
 
 == Commercial Features ==
 **1. Advanced CF7 DB - GDPR Compliant**
@@ -132,8 +132,8 @@ Please contact our support team at <wp.support@vsourz.com> in case you face any 
 = Can I restrict the plugin from storing IP address of the user to contact form DB? =
 Yes, you can restrict the plugin from storing user's IP address.
 
-= Can I display Contact Form DB data to user ? =
-Yes, you can use short codes for displaying contact form data to users. For more detail please visit “Shortcode” plugin's description page.
+= Why does the shortcode require the User Access Addon? =
+The shortcode used to display form submissions can expose personally identifiable or sensitive information collected via Contact Form 7. To prevent accidental public disclosure, frontend display is gated by the Advanced CF7 DB - User Access Manager add-on which provides granular user- and role-based access controls. Site owners who understand the risks may enable guest/public display for specific form,but enabling public/guest display is not recommended for sensitive data.
 
 = How to restrict the plugin from storing IP address of the user to contact form DB? =
 Restriction is simple, just place "do_shortcode( ‘[cf7-db-display-ip]’ );" in the theme folders functions.php file By placing the code, IP address of the user's will not been stored.
@@ -162,6 +162,24 @@ return $contact_form_ids;
 }
 
 
+== External services ==
+
+This plugin integrates with the following third-party services. We list what is sent, when, and links to each service's terms and privacy policies so site owners can review them.
+
+- Freemius (freemius.com)
+	- What it's used for: managing add-on availability, license/trial activation, upgrade/purchase prompts and optional analytics related to plugin usage and errors.
+	- What data is sent and when: when you explicitly connect your site or enter/activate a license, the plugin sends details such as your site's URL, WordPress version, plugin slug and version, admin email (for account linkage), and purchase/license identifiers. Freemius may also collect anonymized usage and error reports if that feature is enabled.
+	- Why: to validate licenses, enable add-ons, display purchase/upgrade information, and provide update/analytics services.
+	- Links: Terms: https://freemius.com/terms/  Privacy: https://freemius.com/privacy/
+
+- Envato/CodeCanyon (codecanyon.net / envato.com)
+	- What it's used for: external purchase pages linked from the plugin (for example add-on purchase links). The plugin does not submit purchase data directly to Envato; visiting purchase links redirects the user to the Envato/CodeCanyon marketplace where purchase and account data are handled by Envato.
+	- What data is sent and when: when you follow a purchase link you will be redirected to CodeCanyon/Envato and any data exchanged (purchase/payment/account) is handled by Envato according to their terms.
+	- Links: Terms: https://codecanyon.net/legal/market  Privacy: https://www.envato.com/privacy/
+
+If you do not wish to use these services, avoid connecting via the plugin's connect/activation UI and do not follow purchase links. The plugin will continue to function for storing, viewing, importing and exporting Contact Form 7 submissions without connecting to external services.
+
+
 == Screenshots ==
 
 1. Display form related records.
@@ -173,6 +191,27 @@ return $contact_form_ids;
 
 
 == Changelog ==
+
+= 2.1.6 =
+* Compatibility: Prefixed plugin functions, admin menu slugs (Developer Support, Add-ons, Import CSV), and script/style handles with `vsz_cf7` to avoid naming conflicts with other plugins.
+* Documentation: Corrected the Envato/CodeCanyon terms and privacy links in the "External Services" section.
+* Change: Removed the frontend entry display shortcode documentation from the free plugin. It is now available in the User Access Manager add-on.
+* Fix: Fixed an issue where the existing `[acf7db]` shortcode was displayed as raw text on the frontend when the User Access Manager add-on was inactive.
+
+= 2.1.5 =
+* Security: Guarded bundled Freemius SDK loading to reduce conflicts with other plugins.
+* Security: Prevented changing PHP default timezone inside WordPress (guarded XLSX writer).
+* Compatibility: Replaced hardcoded plugin paths/URLs with WordPress APIs (`plugin_dir_path()`, `plugin_dir_url()`, `plugins_url()`), avoiding ABSPATH/wp-content hardcodes.
+* Internationalization: Fixed text domains to use the literal plugin slug `advanced-cf7-db` and removed dynamic/variable text-domain usage.
+* Hardening: Added ABSPATH guards to vendor example/test files and ensured files that can execute directly are protected.
+* Documentation: Added an "External services" section documenting Freemius and Envato/CodeCanyon (what data is sent, why, and links to terms/privacy).
+* Maintenance: Updated README metadata and corrected `Tested up to` to use a major WordPress version format.
+* Fixes: Nonce, upload handler, and various escaping/i18n issues addressed across admin and public code.
+
+= 2.1.4 =
+* Renamed the plugin to "Vsourz Form Entries for Contact Form 7".
+* We have upgraded with Security patches.
+
 = 2.1.3 =
 * Security: Fixed a potential CSV/Excel formula injection vulnerability. Exported values that could be interpreted as spreadsheet formulas (including those beginning with `=`, `+`, `-`, `@`, leading tabs/newlines, or common functions such as `HYPERLINK()` and `WEBSERVICE()`) are now automatically escaped and exported as plain text, preventing formula execution and external service calls when opened in spreadsheet applications.
 
@@ -346,3 +385,8 @@ return $contact_form_ids;
 
 = 1.0.0 =
 * Initial
+
+== Upgrade Notice ==
+
+= 2.1.6 =
+Important: If you already use the `[acf7db]` shortcode to display submissions on the front end, the Advanced CF7 DB – User Access Manager add-on is required to continue using it.

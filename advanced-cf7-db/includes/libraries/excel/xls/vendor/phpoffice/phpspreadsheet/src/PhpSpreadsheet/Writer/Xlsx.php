@@ -503,19 +503,59 @@ class Xlsx extends BaseWriter
 
         $this->openFileHandle($pFilename);
 
-        $options = new Archive();
-        $options->setEnableZip64(false);
-        $options->setOutputStream($this->fileHandle);
+        // If ZipStream classes are available, use streaming zip; otherwise
+        // fall back to creating a temporary zip via ZipArchive and stream it.
+        if (class_exists('\\ZipStream\\ZipStream') && class_exists('\\ZipStream\\Option\\Archive')) {
+            $options = new Archive();
+            $options->setEnableZip64(false);
+            $options->setOutputStream($this->fileHandle);
 
-        $this->zip = new ZipStream(null, $options);
+            $this->zip = new ZipStream(null, $options);
 
-        $this->addZipFiles($zipContent);
+            $this->addZipFiles($zipContent);
 
-        // Close file
-        try {
-            $this->zip->finish();
-        } catch (OverflowException $e) {
-            throw new WriterException('Could not close resource.');
+            // Close file
+            try {
+                $this->zip->finish();
+            } catch (OverflowException $e) {
+                throw new WriterException('Could not close resource.');
+            }
+        } else {
+            // Fallback: create a temporary zip file using ZipArchive then stream it.
+            $tmpFile = tempnam(sys_get_temp_dir(), 'phpspreadsheet');
+            if ($tmpFile === false) {
+                throw new WriterException('Could not create temporary file for zip.');
+            }
+
+            $zip = new ZipArchive();
+            if ($zip->open($tmpFile, ZipArchive::OVERWRITE | ZipArchive::CREATE) !== true) {
+                throw new WriterException('Could not create temporary zip archive.');
+            }
+
+            foreach ($zipContent as $name => $content) {
+                $zip->addFromString($name, $content);
+            }
+
+            $zip->close();
+
+            // Stream temporary zip file to output handle
+            $in = fopen($tmpFile, 'rb');
+            if ($in === false) {
+                @unlink($tmpFile);
+                throw new WriterException('Could not open temporary zip for reading.');
+            }
+
+            // Copy to output stream
+            if (is_resource($this->fileHandle)) {
+                stream_copy_to_stream($in, $this->fileHandle);
+            } else {
+                // If fileHandle is not a resource, attempt to write directly
+                $outContents = stream_get_contents($in);
+                fwrite($this->fileHandle, $outContents);
+            }
+
+            fclose($in);
+            @unlink($tmpFile);
         }
 
         $this->maybeCloseFileHandle();

@@ -13,18 +13,18 @@ include_once( ABSPATH . 'wp-admin/includes/plugin.php' );
 //Check contact form class exist or not
 if(!is_plugin_active('contact-form-7/wp-contact-form-7.php')){
 	?><div class="notice error is-dismissible">
-		<p><?php esc_html_e('Please activate Contact Form plugin first.',VSZ_CF7_TEXT_DOMAIN); ?></p>
+		<p><?php esc_html_e('Please activate Contact Form plugin first.','advanced-cf7-db'); ?></p>
 	</div><?php
 }
 else if(defined('WPCF7_VERSION') && WPCF7_VERSION < '4.6'){
 	?><div class="notice error is-dismissible">
-		<p><?php esc_html_e('Please update latest version for Contact Form plugin first.',VSZ_CF7_TEXT_DOMAIN); ?></p>
+		<p><?php esc_html_e('Please update latest version for Contact Form plugin first.','advanced-cf7-db'); ?></p>
 	</div><?php
 }
 else{
 	// Add css & JS
 	wp_enqueue_style('vsz-cf7-db-admin-css');
-	wp_enqueue_style('jquery-datetimepicker-css');
+	wp_enqueue_style('vsz-cf7-datetimepicker-css');
 	wp_enqueue_script('jquery-ui-sortable');
 
 	?>
@@ -42,6 +42,7 @@ else{
 			<p>You can display all contact form submission data on front end side of website to place the short codes.</p>
 			<p>You can place these short codes in any page OR use to "do_shortcode" function to execute from php files.</p>
 			<p>Ex. <code>do_shortcode( ‘[acf7db form_id='30f46fb']’ );</code></p>
+			<p style="color:#d63638;font-weight:bold;">Note: If you want to use the short code, please purchase the <a href="https://codecanyon.net/item/advanced-cf7-db-user-access-manager/22058788" target="_blank" rel="noopener noreferrer" style="color:#2271b1;font-weight:bold;">User Access Manager</a> add-on to enable it.</p>
 			<p>You can use below options in short codes:</p>
 			<table class="form-table bordered widefat fixed display_enquiry_table_class" cellspacing="15px" >
 				<thead>

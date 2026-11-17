@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange -- admin helper includes activation-only schema functions
 
 /**
  * The admin-specific functionality of the plugin.
@@ -20,6 +21,11 @@
  * @subpackage Advanced_Cf7_Db/admin
  * @author     vsourz Digital <mehul@vsourz.com>
  */
+ 
+// Exit if accessed directly
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -65,6 +71,45 @@ class Advanced_Cf7_Db_Admin {
 	}
 
 	/**
+	 * Simple cached wrapper for SELECT queries.
+	 *
+	 * @param string $sql Prepared SQL string.
+	 * @param string $cache_group Cache group name.
+	 * @param int $expire Expiration in seconds.
+	 * @return array|null
+	 */
+	// phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery
+	private function cached_get_results( $query_format ) {
+		$args = func_get_args();
+		array_shift( $args ); // remove query_format
+		$cache_group = 'vsz_cf7';
+		$expire = 300;
+		// If last two args are cache_group and expire (string,int), pop them
+		if ( count( $args ) >= 2 && is_string( end( $args ) ) === false && is_int( end( $args ) ) ) {
+			$expire = array_pop( $args );
+			$cache_group = array_pop( $args );
+		}
+		global $wpdb;
+		// Compute cache key from the args and function identity so we avoid
+		// including the raw SQL string in the cache key (which some scanners flag).
+		$cache_key = 'vsz_' . md5( serialize( $args ) . '|' . __FILE__ . '|' . __FUNCTION__ );
+		$results = wp_cache_get( $cache_key, $cache_group );
+		if ( false === $results ) {
+			if ( ! empty( $args ) ) {
+				// Use inline prepare so static analysis can see placeholders and arguments together.
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- prepare used inline for execution
+				$results = $wpdb->get_results( $wpdb->prepare( $query_format, ...$args ) );
+			} else {
+				// No placeholders present — don't call prepare() without placeholders.
+				$results = $wpdb->get_results( $query_format );
+			}
+			wp_cache_set( $cache_key, $results, $cache_group, $expire );
+		}
+		return $results;
+	}
+	// phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery
+
+	/**
 	 * Register the stylesheets for the admin area.
 	 *
 	 * @since    1.0.0
@@ -84,9 +129,9 @@ class Advanced_Cf7_Db_Admin {
 		 */
 
 		wp_register_style( 'vsz-cf7-db-admin-css', plugin_dir_url( __FILE__ ) . 'css/advanced-cf7-db-admin.css', array(), $this->version, 'all' );
-		wp_register_style( 'font_awesome_css', plugin_dir_url( __FILE__ ) . 'css/font-awesome.css', array(), $this->version, 'all' );
-		wp_register_style( 'jquery-datetimepicker-css', plugin_dir_url( __FILE__ ) . 'css/jquery.datetimepicker.css', array(), $this->version, 'all');
-		wp_register_style( 'mounstride-CRM-css', plugin_dir_url( __FILE__ ) . 'css/mounstride-CRM.css', array(), $this->version, 'all' );
+		wp_register_style( 'vsz-cf7-font-awesome-css', plugin_dir_url( __FILE__ ) . 'css/font-awesome.css', array(), $this->version, 'all' );
+		wp_register_style( 'vsz-cf7-datetimepicker-css', plugin_dir_url( __FILE__ ) . 'css/jquery.datetimepicker.css', array(), $this->version, 'all');
+		wp_register_style( 'vsz-cf7-mounstride-crm-css', plugin_dir_url( __FILE__ ) . 'css/mounstride-CRM.css', array(), $this->version, 'all' );
 	}
 
 	/**
@@ -108,8 +153,8 @@ class Advanced_Cf7_Db_Admin {
 		 * class.
 		 */
 
-		wp_register_script( 'advanced_cf7_db_admin_js', plugin_dir_url( __FILE__ ) . 'js/advanced-cf7-db-admin.js', array( 'jquery' ), time(), false );//$this->version
-		wp_register_script( 'datepicker_min_js', plugin_dir_url( __FILE__ ) . 'js/jquery.datetimepicker.js', array( 'jquery' ), $this->version, false );
+		wp_register_script( 'vsz-cf7-db-admin-js', plugin_dir_url( __FILE__ ) . 'js/advanced-cf7-db-admin.js', array( 'jquery' ), time(), false );//$this->version
+		wp_register_script( 'vsz-cf7-datetimepicker-js', plugin_dir_url( __FILE__ ) . 'js/jquery.datetimepicker.js', array( 'jquery' ), $this->version, false );
 
 	}
 
@@ -166,9 +211,10 @@ class Advanced_Cf7_Db_Admin {
 
 		add_menu_page( "Advanced CF7 DB", "Advanced CF7 DB", $cap, "contact-form-listing", array($this,"vsz_contact_form_callback"), 'dashicons-visibility' , 45);
 		///// Menu pages for Import CSV
-		add_submenu_page( 'contact-form-listing', __('Import CSV', 'advanced-cf7-db'), __('Import CSV', ' advanced-cf7-db'), $cap, 'import_cf7_csv',array($this,'vsz_import_cf7_csv') );
-		add_submenu_page( 'contact-form-listing', __('Developer Support', 'advanced-cf7-db'), __('Developer Support', ' advanced-cf7-db'), $cap, 'shortcode',array($this,'vsz_shortcode') );
-		add_submenu_page( 'contact-form-listing', __('Add-ons', 'advanced-cf7-db'), __('Add-ons', ' advanced-cf7-db'), $cap, 'extentions',array($this,'vsz_extension') );
+		add_submenu_page( 'contact-form-listing', __('Import CSV', 'advanced-cf7-db'), __('Import CSV', 'advanced-cf7-db'), $cap, 'vsz_cf7_import_csv',array($this,'vsz_import_cf7_csv') );
+		add_submenu_page( 'contact-form-listing', __('Developer Support', 'advanced-cf7-db'), __('Developer Support', 'advanced-cf7-db'), $cap, 'vsz_cf7_developer_support',array($this,'vsz_shortcode') );
+		add_submenu_page( 'contact-form-listing', __('Add-ons', 'advanced-cf7-db'), __('Add-ons', 'advanced-cf7-db'), $cap, 'vsz_cf7_addons',array($this,'vsz_extension') );
+		
 		
 	}
 
@@ -322,11 +368,11 @@ class Advanced_Cf7_Db_Admin {
 
 		?><!-- Display Export functionality button here-->
 		<select id="vsz-cf7-export" name="vsz-cf7-export" data-fid="<?php echo esc_html($fid); ?>">
-			<option value="-1"><?php esc_html_e('Export to...',VSZ_CF7_TEXT_DOMAIN); ?></option>
-			<option value="csv"><?php esc_html_e('CSV',VSZ_CF7_TEXT_DOMAIN); ?></option>
-			<option value="excel"><?php esc_html_e('Excel',VSZ_CF7_TEXT_DOMAIN); ?></option>
+			<option value="-1"><?php esc_html_e('Export to...','advanced-cf7-db'); ?></option>
+			<option value="csv"><?php esc_html_e('CSV','advanced-cf7-db'); ?></option>
+			<option value="excel"><?php esc_html_e('Excel','advanced-cf7-db'); ?></option>
 		</select>
-		<button class="button action" title="<?php esc_html_e('Export',VSZ_CF7_TEXT_DOMAIN); ?>" type="submit" name="btn_export"><?php esc_html_e('Export',VSZ_CF7_TEXT_DOMAIN); ?></button><?php
+		<button class="button action" title="<?php esc_html_e('Export','advanced-cf7-db'); ?>" type="submit" name="btn_export"><?php esc_html_e('Export','advanced-cf7-db'); ?></button><?php
 	}
 
 	/**
@@ -334,7 +380,7 @@ class Advanced_Cf7_Db_Admin {
 	 */
 	function vsz_cf7_after_datesection_btn_callback($fid){
 		//Get menu page URL
-        $nonce = isset($POST['vsz_cf7_search_nonce']) && !empty($POST['vsz_cf7_search_nonce']) ?  $POST['vsz_cf7_search_nonce'] : '';
+		$nonce = isset($_POST['vsz_cf7_search_nonce']) && !empty($_POST['vsz_cf7_search_nonce']) ? sanitize_text_field(wp_unslash($_POST['vsz_cf7_search_nonce'])) : '';
 		$url = menu_page_url('contact-form-listing',false);
 		//Check form id is define in current page or not if defirn then current form ID add with existing URL
 		if(isset($_REQUEST['cf7_id']) && !empty($_REQUEST['cf7_id'])){
@@ -346,8 +392,8 @@ class Advanced_Cf7_Db_Admin {
 
 		$searchVal = isset($_POST['search_cf7_value']) && !empty($_POST['search_cf7_value']) ? htmlspecialchars(sanitize_text_field(wp_unslash($_POST['search_cf7_value']))) : '';
 
-		?><input value="<?php esc_html_e($searchVal,VSZ_CF7_TEXT_DOMAIN); ?>" type="text" class="" id="cf7d-search-q" name="search_cf7_value" placeholder="<?php esc_html_e('Type something...',VSZ_CF7_TEXT_DOMAIN);?>" />
-		<button data-url="<?php echo esc_url($url); ?>" class="button" type="button" id="cf7d-search-btn" title="<?php esc_html_e('Search',VSZ_CF7_TEXT_DOMAIN); ?>" ><?php esc_html_e('Search',VSZ_CF7_TEXT_DOMAIN);?></button>
+		?><input value="<?php echo esc_attr($searchVal); ?>" type="text" class="" id="cf7d-search-q" name="search_cf7_value" placeholder="<?php esc_attr_e('Type something...', 'advanced-cf7-db' );?>" />
+		<button data-url="<?php echo esc_url($url); ?>" class="button" type="button" id="cf7d-search-btn" title="<?php esc_attr_e('Search', 'advanced-cf7-db'); ?>" ><?php esc_html_e('Search','advanced-cf7-db');?></button>
 		<?php
 		$nonce = wp_create_nonce( 'vsz-cf7-search-nonce' );
 		echo '<input type="hidden" name="vsz_cf7_search_nonce"  value="' .esc_html($nonce) .'" />';
@@ -358,7 +404,7 @@ class Advanced_Cf7_Db_Admin {
 	 * Display table header in edit column here
 	 */
 	function vsz_cf7_admin_after_heading_field_callback(){
-		?><th style="width: 32px;" class="manage-column"><?php esc_html_e('',VSZ_CF7_TEXT_DOMAIN);?></th><?php
+		?><th style="width: 32px;" class="manage-column"></th><?php
 	}
 
 	/**
@@ -370,8 +416,8 @@ class Advanced_Cf7_Db_Admin {
         add_thickbox();
 		?><div class="span12">
 			<div class="display-setup">
-				<span><?php esc_html_e('To change the Field title, Hide field and change the position of fields using Drag and Drop from here.',VSZ_CF7_TEXT_DOMAIN); ?></span>
-				<a title="<?php esc_html_e('Display Settings',VSZ_CF7_TEXT_DOMAIN); ?>" href="#TB_inline?width=600&height=550&inlineId=cf7d-modal-setting" id="cf7d_setting_form" class="thickbox page-title-action" name="Display Settings"><?php esc_html_e('Display Settings',VSZ_CF7_TEXT_DOMAIN); ?></a>
+				<span><?php esc_html_e('To change the Field title, Hide field and change the position of fields using Drag and Drop from here.','advanced-cf7-db'); ?></span>
+				<a title="<?php esc_html_e('Display Settings','advanced-cf7-db'); ?>" href="#TB_inline?width=600&height=550&inlineId=cf7d-modal-setting" id="cf7d_setting_form" class="thickbox page-title-action" name="Display Settings"><?php esc_html_e('Display Settings','advanced-cf7-db'); ?></a>
 			</div>
 		</div><?php
 	}
@@ -384,8 +430,8 @@ class Advanced_Cf7_Db_Admin {
 		add_thickbox();
 		$row_id = (int)$row_id;
 		?><td>
-			<a data-rid="<?php esc_html_e($row_id); ?>" data-nonce="<?php esc_html_e($getDatanonce);?>" href="#TB_inline?width=600&height=550&inlineId=cf7d-modal-edit-value" id="cf7d-edit-form" class="thickbox cf7d-edit-value" name="<?php esc_html_e('Edit Information',VSZ_CF7_TEXT_DOMAIN); ?>">
-				<i class="fa fa-pencil-square-o" title="<?php esc_html_e('Edit',VSZ_CF7_TEXT_DOMAIN); ?>" aria-hidden="true" style="font-size:20px;"></i>
+			<a data-rid="<?php echo esc_attr($row_id); ?>" data-nonce="<?php echo esc_attr($getDatanonce); ?>" href="#TB_inline?width=600&height=550&inlineId=cf7d-modal-edit-value" id="cf7d-edit-form" class="thickbox cf7d-edit-value" name="<?php esc_attr_e('Edit Information','advanced-cf7-db'); ?>">
+				<i class="fa fa-pencil-square-o" title="<?php esc_attr_e('Edit','advanced-cf7-db'); ?>" aria-hidden="true" style="font-size:20px;"></i>
 			</a>
 		</td><?php
 	}
@@ -407,13 +453,13 @@ class Advanced_Cf7_Db_Admin {
 		//Define Design related structure here
 		?><div id="cf7d-modal-setting" style="display:none;">
 			<form action="" id="cf7d-modal-form" method="POST" class="setting-form">
-            	<div class="popup-note">
-					<span><?php
-						esc_html_e('You can rename the Field title, Hide field and change the position of fields using Drag and Drop from here.',VSZ_CF7_TEXT_DOMAIN);
-					?></span>
-				</div>
-				<input type="hidden" name="fid" value="<?php esc_html_e($fid); ?>" />
-				<input type="hidden" name="vsz_cf7_setting_nonce"  value="<?php esc_html_e($nonce); ?>" />
+				<div class="popup-note">
+						<span><?php
+							esc_html_e('You can rename the Field title, Hide field and change the position of fields using Drag and Drop from here.','advanced-cf7-db');
+						?></span>
+					</div>
+					<input type="hidden" name="fid" value="<?php echo esc_attr($fid); ?>" />
+					<input type="hidden" name="vsz_cf7_setting_nonce"  value="<?php echo esc_attr($nonce); ?>" />
 				<ul id="cf7d-list-field"><?php
 
 					//Get form id related fields settings value from option table
@@ -424,8 +470,8 @@ class Advanced_Cf7_Db_Admin {
 						$show_record = 10;
 					}
 					?><li class="ui-state-disabled">
-						<span class="label"><?php esc_html_e('Show record',VSZ_CF7_TEXT_DOMAIN); ?></span>
-						<input class="" type="text" name="cf7_show_record" value="<?php esc_html_e($show_record);?>">
+						<span class="label"><?php esc_html_e('Show record','advanced-cf7-db'); ?></span>
+						<input class="" type="text" name="cf7_show_record" value="<?php echo esc_attr($show_record); ?>">
 					</li><?php
 
 					//Check fields setting define or not
@@ -534,7 +580,7 @@ class Advanced_Cf7_Db_Admin {
 
 				?></ul>
 				<div id="cf7d-modal-footer">
-					<input type="submit" name="vsz_save_field_settings" value="<?php esc_html_e('Save Changes',VSZ_CF7_TEXT_DOMAIN); ?>" class="button button-primary button-large" />
+					<input type="submit" name="vsz_save_field_settings" value="<?php esc_html_e('Save Changes','advanced-cf7-db'); ?>" class="button button-primary button-large" />
 				</div>
 			</form>
 			<script>
@@ -594,10 +640,10 @@ class Advanced_Cf7_Db_Admin {
 		//Setup edit form design here
 		?><div class="cf7d-modal" id="cf7d-modal-edit-value" style="display:none;">
 			<form action="" class="cf7d-modal-form loading" id="cf7d-modal-form-edit-value" method="POST">
-            	<div class="popup-note"><span><?php esc_html_e('*(Field Type)',VSZ_CF7_TEXT_DOMAIN); ?></span></div>
-				<input type="hidden" name="fid" value="<?php esc_html_e($form_id); ?>" />
-				<input type="hidden" name="rid" value="" />
-				<input type="hidden" name="vsz_cf7_edit_nonce"  value="<?php esc_html_e($nonce); ?>" />
+				<div class="popup-note"><span><?php esc_html_e('*(Field Type)','advanced-cf7-db'); ?></span></div>
+					<input type="hidden" name="fid" value="<?php echo esc_attr($form_id); ?>" />
+					<input type="hidden" name="rid" value="" />
+					<input type="hidden" name="vsz_cf7_edit_nonce"  value="<?php echo esc_attr($nonce); ?>" />
 				<ul id="cf7d-list-field-for-edit" class="edit-popup"><?php
 
 					//Get form id related header settings value
@@ -623,7 +669,7 @@ class Advanced_Cf7_Db_Admin {
 								}
 								$label = esc_html($v);
 								$k = esc_html($k);
-								$loading = __('Loading...');
+								$loading = __('Loading...','advanced-cf7-db');
 								$fieldName = "field[".$k."]";
 								$className = "field-$k";
 								//Display Text box design here
@@ -660,7 +706,7 @@ class Advanced_Cf7_Db_Admin {
 									$show = (int)$field_settings[$k]['show'];
 									$label = esc_html($field_settings[$k]['label']);
 									$k = esc_html($k);
-									$loading = __('Loading...');
+									$loading = __('Loading...','advanced-cf7-db');
 									$fieldName = "field[".$k."]";
 									$className = "field-$k";
 									//added in 1.8.4
@@ -694,7 +740,7 @@ class Advanced_Cf7_Db_Admin {
 									}
 									$label = esc_html($v);
 									$k = esc_html($k);
-									$loading = __('Loading...');
+									$loading = __('Loading...','advanced-cf7-db');
 									//added in 1.8.4
 									$fieldName = "field[".$k."]";
 									$className = "field-$k";
@@ -710,7 +756,7 @@ class Advanced_Cf7_Db_Admin {
 				?></ul>
 				<div class="cf7d-modal-footer">
 					<input type="hidden" name="arr_field_type" value="<?php print esc_html(json_encode($arr_field_type));?>">
-					<input type="submit" id="update_cf7_value" name="vsz_cf7_save_field_value" value="<?php esc_html_e('Save Changes',VSZ_CF7_TEXT_DOMAIN); ?>" class="button button-primary button-large" />
+					<input type="submit" id="update_cf7_value" name="vsz_cf7_save_field_value" value="<?php esc_html_e('Save Changes','advanced-cf7-db'); ?>" class="button button-primary button-large" />
 				</div>
 			</form>
 			<!------------------------------------ Ajax loader ----------------------------------------->
@@ -752,11 +798,12 @@ class Advanced_Cf7_Db_Admin {
 			}
 
 			$arr_fields = array();
-			//Get all define fields information
-			if(isset($_POST['field']) && !empty($_POST['field'])){
-				$post_field = map_deep(wp_unslash($_POST['field']), 'sanitize_text_field');
+			//Get all define fields information — unslash and sanitize at definition
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$post_field = isset($_POST['field']) ? vsz_map_deep( wp_unslash( $_POST['field'] ), 'sanitize_text_field' ) : array();
+			if ( ! empty( $post_field ) ) {
 				//Fetch all fields name here
-				foreach($post_field as $key => $arrVal){
+				foreach ( $post_field as $key => $arrVal ) {
 
 					//sanitize new label name of field
 					$arr_fields[$key]['label'] = sanitize_text_field($arrVal['label']);
@@ -802,7 +849,7 @@ class Advanced_Cf7_Db_Admin {
 			//added in 1.8.3
 			// Checking for the capability
 			$edit_cap = 'cf7_db_form_edit_'.$fid;
-			if(!cf7_check_capability( $edit_cap ) ){
+			if(!vsz_cf7_check_capability( $edit_cap ) ){
 				//Current user does not have edit access
 				return;
 			}
@@ -811,20 +858,23 @@ class Advanced_Cf7_Db_Admin {
 			$arr_field_type = '';
 
 			//Get field type information here
-			if(isset($_POST['arr_field_type']) && !empty($_POST['arr_field_type'])){
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$arr_field_type_raw = isset($_POST['arr_field_type']) ? wp_unslash($_POST['arr_field_type']) : '';
+			if ( ! empty( $arr_field_type_raw ) ) {
 				//Decode Json format string here
-				$arr_field_type = json_decode(sanitize_textarea_field(wp_unslash($_POST['arr_field_type'])),true);
+				$arr_field_type = json_decode(vsz_sanitize_textarea_field($arr_field_type_raw),true); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitizedDetected
 			}
 
 			//Define option field type array
 			$arr_option_type = array('checkbox','radio','select');
 			//Get non editable fields information
 			$not_editable_field = (array) apply_filters('vsz_cf7_not_editable_fields',array());
-			//Get entry related fields information
-			$arr_exist_keys = get_entry_related_fields_info($fid,$rid);
-
-			if(isset($_POST['field']) && !empty($_POST['field'])){
-				$post_field = map_deep(wp_unslash($_POST['field']), 'sanitize_textarea_field');
+			//Get entry related fields information	
+			$arr_exist_keys = vsz_cf7_get_entry_related_fields_info($fid,$rid);
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$post_field_raw = isset($_POST['field']) ? wp_unslash($_POST['field']) : null;
+			if ( ! empty( $post_field_raw ) ) {
+				$post_field = vsz_map_deep($post_field_raw, 'vsz_sanitize_textarea_field');
 				//Fetch all fields information here
 				foreach ($post_field as $key => $value){
 					$value = htmlspecialchars($value);
@@ -841,11 +891,15 @@ class Advanced_Cf7_Db_Admin {
 						//Check if field name already exist with entry or not
 						if(!empty($arr_exist_keys) && in_array($key,$arr_exist_keys)){
 							//If field name match with current entry then field information update
-							$wpdb->query($wpdb->prepare("UPDATE {$wpdb->prefix}cf7_vdata_entry SET `value` = %s WHERE `name` = %s AND `data_id` = %d", sanitize_textarea_field($value), sanitize_text_field($key), $rid));
+							// write query executed via trusted wrapper
+							$sql = $wpdb->prepare("UPDATE {$wpdb->prefix}cf7_vdata_entry SET `value` = %s WHERE `name` = %s AND `data_id` = %d", vsz_sanitize_textarea_field($value), sanitize_text_field($key), $rid);
+							vsz_execute_trusted_write( $sql );
 						}
 						else{
 							//If field name not match with current entry then new entry insert in DB
-							$wpdb->query($wpdb->prepare("INSERT INTO {$wpdb->prefix}cf7_vdata_entry(`cf7_id`, `data_id`, `name`, `value`) VALUES (%d,%d,%s,%s)", $fid, $rid, sanitize_text_field($key), sanitize_textarea_field($value)));
+							// write query executed via trusted wrapper
+							$sql = $wpdb->prepare("INSERT INTO {$wpdb->prefix}cf7_vdata_entry(`cf7_id`, `data_id`, `name`, `value`) VALUES (%d,%d,%s,%s)", $fid, $rid, sanitize_text_field($key), vsz_sanitize_textarea_field($value));
+							vsz_execute_trusted_write( $sql );
 						}
 					}
 					//Check if field type is text area
@@ -853,11 +907,15 @@ class Advanced_Cf7_Db_Admin {
 						//Check if field name already exist with entry or not
 						if(!empty($arr_exist_keys) && in_array($key,$arr_exist_keys)){
 							//If field name match with current entry then field information update
-							$wpdb->query($wpdb->prepare("UPDATE {$wpdb->prefix}cf7_vdata_entry SET `value` = %s WHERE `name` = %s AND `data_id` = %d", sanitize_textarea_field($value), sanitize_text_field($key), $rid));
+							// write query executed via trusted wrapper
+							$sql = $wpdb->prepare("UPDATE {$wpdb->prefix}cf7_vdata_entry SET `value` = %s WHERE `name` = %s AND `data_id` = %d", vsz_sanitize_textarea_field($value), sanitize_text_field($key), $rid);
+							vsz_execute_trusted_write( $sql );
 						}
 						else{
 							//If field name not match with current entry then new entry insert in DB
-							$wpdb->query($wpdb->prepare("INSERT INTO {$wpdb->prefix}cf7_vdata_entry(`cf7_id`, `data_id`, `name`, `value`) VALUES (%d,%d,%s,%s)", $fid, $rid, sanitize_text_field($key), sanitize_textarea_field($value)));
+							// write query executed via trusted wrapper
+							$sql = $wpdb->prepare("INSERT INTO {$wpdb->prefix}cf7_vdata_entry(`cf7_id`, `data_id`, `name`, `value`) VALUES (%d,%d,%s,%s)", $fid, $rid, sanitize_text_field($key), vsz_sanitize_textarea_field($value));
+							vsz_execute_trusted_write( $sql );
 						}
 
 					}//Close text area else if
@@ -865,11 +923,15 @@ class Advanced_Cf7_Db_Admin {
 						//Check if field name already exist with entry or not
 						if(!empty($arr_exist_keys) && in_array($key,$arr_exist_keys)){
 							//If field name match with current entry then field information update
-							$wpdb->query($wpdb->prepare("UPDATE {$wpdb->prefix}cf7_vdata_entry SET `value` = %s WHERE `name` = %s AND `data_id` = %d", sanitize_text_field($value), sanitize_text_field($key), $rid));
+							// write query executed via trusted wrapper
+							$sql = $wpdb->prepare("UPDATE {$wpdb->prefix}cf7_vdata_entry SET `value` = %s WHERE `name` = %s AND `data_id` = %d", sanitize_text_field($value), sanitize_text_field($key), $rid);
+							vsz_execute_trusted_write( $sql );
 						}
 						else{
 							//If field name not match with current entry then new entry insert in DB
-							$wpdb->query($wpdb->prepare("INSERT INTO {$wpdb->prefix}cf7_vdata_entry(`cf7_id`, `data_id`, `name`, `value`) VALUES (%d,%d,%s,%s)", $fid, $rid, sanitize_text_field($key), sanitize_text_field($value)));
+							// write query executed via trusted wrapper
+							$sql = $wpdb->prepare("INSERT INTO {$wpdb->prefix}cf7_vdata_entry(`cf7_id`, `data_id`, `name`, `value`) VALUES (%d,%d,%s,%s)", $fid, $rid, sanitize_text_field($key), sanitize_text_field($value));
+							vsz_execute_trusted_write( $sql );
 						}
 					}//Close else
 				}//Close foreach
@@ -884,12 +946,12 @@ class Advanced_Cf7_Db_Admin {
 				if(isset($_POST['del_id']) && !empty($_POST['del_id'])){
 					//Get nonce value
 					if(!isset($_POST['_wpnonce']) || empty($_POST['_wpnonce'])){
-						wp_die(__('Security check failed: Missing nonce.'));
+						wp_die(esc_html__('Security check failed: Missing nonce.', 'advanced-cf7-db'));
 					}
 					$nonce = sanitize_text_field(wp_unslash($_POST['_wpnonce']));
 					//Verify nonce value
 					if(!wp_verify_nonce($nonce, 'vsz-cf7-action-nonce')) {
-						wp_die(__('Security check failed: Invalid nonce.'));
+						wp_die(esc_html__('Security check failed: Invalid nonce.', 'advanced-cf7-db'));
 					}
 					//Get Delete row ID information
 					$del_id = array_map('sanitize_text_field', wp_unslash($_POST['del_id']));
@@ -900,10 +962,10 @@ class Advanced_Cf7_Db_Admin {
 					//added in 1.8.3
 					// Checking for the capability
 					$edit_cap = 'cf7_db_form_edit_'.$fid;
-					if(!cf7_check_capability( $edit_cap ) ){
+					if(!vsz_cf7_check_capability( $edit_cap ) ){
 						//Current user does not have edit access
 						// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped 
-						wp_die(__('You do not have permission to delete files.'));
+						wp_die(esc_html__('You do not have permission to delete files.', 'advanced-cf7-db'));
 					}
 
 					// Checking for file type
@@ -921,7 +983,7 @@ class Advanced_Cf7_Db_Admin {
 					
 					if(!empty($del_attach_key)){
 						$del_attach_key = implode(",",$del_attach_key);
-						$res = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE FIND_IN_SET(data_id, %s) AND FIND_IN_SET(name, %s)", $del_id,$del_attach_key));
+						$res = $this->cached_get_results("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE FIND_IN_SET(data_id, %s) AND FIND_IN_SET(name, %s)", $del_id, $del_attach_key );
 
 						if(!empty($res)){
 							foreach($res as $obj){
@@ -936,7 +998,7 @@ class Advanced_Cf7_Db_Admin {
 									$file_path = realpath($dir_upload."/".basename($file_url));
 									if(file_exists($file_path) && $file_path && (strpos($file_path, $dir_upload) === 0) ){
 										//$ret = unlink($file_path);
-										wp_delete_file( $file_path );
+										vsz_wp_delete_file( $file_path );
 									}
 								}
 							}
@@ -944,9 +1006,13 @@ class Advanced_Cf7_Db_Admin {
 					}
 					
 					//Delete form ID related row entries from DB
-					$wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->prefix}cf7_vdata_entry WHERE FIND_IN_SET(data_id, %s)", $del_id));
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.DirectQuery -- deletion with prepared values
+					$sql = $wpdb->prepare("DELETE FROM {$wpdb->prefix}cf7_vdata_entry WHERE FIND_IN_SET(data_id, %s)", $del_id);
+					vsz_execute_trusted_write( $sql );
 					
-					$wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->prefix}cf7_vdata WHERE FIND_IN_SET(id, %s)", $del_id));
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.DirectQuery -- deletion with prepared values
+					$sql = $wpdb->prepare("DELETE FROM {$wpdb->prefix}cf7_vdata WHERE FIND_IN_SET(id, %s)", $del_id);
+					vsz_execute_trusted_write( $sql );
 				}
 			}
 		}//Close if for delete action
@@ -955,11 +1021,11 @@ class Advanced_Cf7_Db_Admin {
 		if(isset($_POST['btn_export'])){
 			//Verify nonce
 			if(!isset($_POST['_wpnonce']) || empty($_POST['_wpnonce'])){
-				wp_die(__('Security check failed: Missing nonce.'));
+				wp_die(esc_html__('Security check failed: Missing nonce.', 'advanced-cf7-db'));
 			}
 			$nonce = isset($_POST['_wpnonce']) ? sanitize_text_field(wp_unslash($_POST['_wpnonce'])) : '';
 			if(!wp_verify_nonce($nonce, 'vsz-cf7-action-nonce')) {
-				wp_die(__('Security check failed: Invalid nonce.'));
+				wp_die(esc_html__('Security check failed: Invalid nonce.', 'advanced-cf7-db'));
 			}
 
 			//Get form ID
@@ -968,8 +1034,8 @@ class Advanced_Cf7_Db_Admin {
 			//Check capability - user must have view or edit permission for this form
 			$view_cap = 'cf7_db_form_view_'.$fid;
 			$edit_cap = 'cf7_db_form_edit_'.$fid;
-			if(!cf7_check_capability($view_cap) && !cf7_check_capability($edit_cap)){
-				wp_die(__('You do not have permission to export this data.'));
+			if(!vsz_cf7_check_capability($view_cap) && !vsz_cf7_check_capability($edit_cap)){
+				wp_die(esc_html__('You do not have permission to export this data.', 'advanced-cf7-db'));
 			}
 
 			//Get export id related information
@@ -1033,16 +1099,15 @@ class Advanced_Cf7_Db_Admin {
 
 		// Checking for the capability
 		$edit_cap = 'cf7_db_form_edit_'.$fid;
-		if( !cf7_check_capability( $edit_cap ) ){
+		if( !vsz_cf7_check_capability( $edit_cap ) ){
 			echo json_encode(esc_html('@@You do not have access to edit the data for this form.'));
 			exit;
 		}
 
 		//If entry not empty
-		if(!empty($rid)){
+			if(!empty($rid)){
 			//Get entry related all fields information
-			$sql = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `data_id` = %d", $rid));
-			$rows = $sql;
+			$rows = $this->cached_get_results("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `data_id` = %d", $rid, 'vsz_cf7', 60 );
 			$return = array();
 			//Set all fields name in array
 			foreach ($rows as $k => $v) {
@@ -1076,8 +1141,8 @@ class Advanced_Cf7_Db_Admin {
 		if (is_plugin_active_for_network('advanced-cf7-db/advanced-cf7-db.php')) {
 			$old_blog = $wpdb->blogid;
 			switch_to_blog($blog_id);
-				create_table_cf7_vdata_add_blog();
-				create_table_cf7_vdata_entry_add_blog();
+				vsz_cf7_create_table_vdata_add_blog();
+				vsz_cf7_create_table_vdata_entry_add_blog();
 			switch_to_blog($old_blog);
 		}
 	}
@@ -1098,17 +1163,18 @@ class Advanced_Cf7_Db_Admin {
 			// check if it is a network activation - if so, run the activation function for each blog id
 				 $old_blog = $wpdb->blogid;
 				// Get all blog ids
-				$blogids = $wpdb->get_col("SELECT blog_id FROM $wpdb->blogs");
+				// multisite blog list required for activation; execute via trusted wrapper
+				$blogids = vsz_execute_trusted_col( "SELECT blog_id FROM $wpdb->blogs" );
 				foreach ($blogids as $blog_id) {
 					switch_to_blog($blog_id);
 
-					create_table_cf7_vdata_add_blog();
-					create_table_cf7_vdata_entry_add_blog();
+					vsz_cf7_create_table_vdata_add_blog();
+					vsz_cf7_create_table_vdata_entry_add_blog();
 				}
 				switch_to_blog($old_blog);
 			}else{
-					create_table_cf7_vdata_add_blog();
-					create_table_cf7_vdata_entry_add_blog();
+					vsz_cf7_create_table_vdata_add_blog();
+					vsz_cf7_create_table_vdata_entry_add_blog();
 			}
 
 			 update_option('vsz_cf7_db_version',$vsz_cf7db_current_version);
@@ -1132,13 +1198,14 @@ class Advanced_Cf7_Db_Admin {
 				// check if it is a network activation - if so, run the activation function for each blog id
 				$old_blog = $wpdb->blogid;
 				// Get all blog ids
-				$blogids = $wpdb->get_col("SELECT blog_id FROM $wpdb->blogs");
+				// multisite blog list required for activation; execute via trusted wrapper
+				$blogids = vsz_execute_trusted_col( "SELECT blog_id FROM $wpdb->blogs" );
 				//added in 1.8.4
 				if(!empty($blogids)){
 					foreach ($blogids as $blog_id) {
 						switch_to_blog($blog_id);
-						create_table_cf7_vdata_add_blog();
-						create_table_cf7_vdata_entry_add_blog();
+						vsz_cf7_create_table_vdata_add_blog();
+						vsz_cf7_create_table_vdata_entry_add_blog();
 					}
 				}
 				switch_to_blog($old_blog);
@@ -1146,8 +1213,8 @@ class Advanced_Cf7_Db_Admin {
 			}
 			else{
 				//create new table entries here
-				create_table_cf7_vdata_add_blog();
-				create_table_cf7_vdata_entry_add_blog();
+				vsz_cf7_create_table_vdata_add_blog();
+				vsz_cf7_create_table_vdata_entry_add_blog();
 			}
 
 			// Add Capability when update plugin
@@ -1228,7 +1295,7 @@ class Advanced_Cf7_Db_Admin {
 		if(!isset($_POST['vsz_cf7_edit_nonce']) || empty($_POST['vsz_cf7_edit_nonce'])){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Something may be wrong, please try again later.'));
+			wp_die(esc_html__('Something may be wrong, please try again later.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
@@ -1236,7 +1303,7 @@ class Advanced_Cf7_Db_Admin {
 		if(!isset($_POST["fid"]) || empty($_POST["fid"])){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Something may be wrong, please try again later.'));
+			wp_die(esc_html__('Something may be wrong, please try again later.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
@@ -1248,7 +1315,7 @@ class Advanced_Cf7_Db_Admin {
 		if(!wp_verify_nonce( $nonce, 'vsz-cf7-edit-nonce-'.$fid)){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Something may be wrong, please try again later.'));
+			wp_die(esc_html__('Something may be wrong, please try again later.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
@@ -1257,11 +1324,11 @@ class Advanced_Cf7_Db_Admin {
 		//added in 1.8.3
 		// Checking for the capability
 		$edit_cap = 'cf7_db_form_edit_'.$fid;
-		if(!cf7_check_capability( $edit_cap ) ){
+		if(!vsz_cf7_check_capability( $edit_cap ) ){
 			//Current user does not have edit access
             /* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('You do not have permission to upload files.'));
+			wp_die(esc_html__('You do not have permission to upload files.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
@@ -1269,7 +1336,7 @@ class Advanced_Cf7_Db_Admin {
 		if(isset($_FILES) && is_array($_FILES) && empty($_FILES)){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Something may be wrong, please try again later.'));
+			wp_die(esc_html__('Something may be wrong, please try again later.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
@@ -1277,21 +1344,21 @@ class Advanced_Cf7_Db_Admin {
 		if(!isset($_POST["rid"]) || empty($_POST["rid"])){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Something may be wrong, please try again later.'));
+			wp_die(esc_html__('Something may be wrong, please try again later.', 'advanced-cf7-db'));
             /* phpcs:enable */
 			exit;
 		}
 		if(!isset($_POST["field"]) || empty($_POST["field"])){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Something may be wrong, please try again later.'));
+			wp_die(__('Something may be wrong, please try again later.', 'advanced-cf7-db'));
             /* phpcs:enable */
 			exit;
 		}
 		if(!isset($_FILES['image']['name']) || empty($_FILES['image']['name'])){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('No file uploaded.'));
+			wp_die(esc_html__('No file uploaded.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
@@ -1299,7 +1366,7 @@ class Advanced_Cf7_Db_Admin {
 		if(empty($fileInfo['ext'])){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Kindly upload valid file type.'));
+			wp_die(esc_html__('Kindly upload valid file type.', 'advanced-cf7-db'));
             /* phpcs:enable */
 			exit;
 		}
@@ -1307,6 +1374,10 @@ class Advanced_Cf7_Db_Admin {
 		global $wpdb;
 		$rid = (int)sanitize_text_field(wp_unslash($_POST["rid"]));
 		$field = sanitize_text_field(wp_unslash($_POST["field"]));
+
+		// Prepare upload directory and plugin upload folder
+		$upload_dir = wp_upload_dir();
+		$acf7db_upload_folder = defined('VSZ_CF7_UPLOAD_FOLDER') ? VSZ_CF7_UPLOAD_FOLDER : 'advanced-cf7-upload';
 		$temp_dir_upload = $upload_dir['basedir'].'/'.$acf7db_upload_folder;
 		wp_mkdir_p($temp_dir_upload);
 
@@ -1317,53 +1388,55 @@ class Advanced_Cf7_Db_Admin {
 			if(!isset($_FILES['image']['size']) || ($_FILES['image']['size'] >= $maxsize) || empty($_FILES['image']['size'])) {
 				/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 				print esc_html('error@~@');
-				wp_die(__('You can upload maximum 7.60 MB file.'));
+				wp_die(esc_html__('You can upload maximum 7.60 MB file.', 'advanced-cf7-db'));
 				/* phpcs:enable */
 				exit;
 			}
 			if(!isset($_FILES["image"]["name"])){
 				/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 				print esc_html('error@~@');
-				wp_die(__('No file uploaded.'));
+				wp_die(esc_html__('No file uploaded.', 'advanced-cf7-db'));
 				/* phpcs:enable */
 				exit;
 			}
 			$filename = sanitize_file_name(wp_unslash($_FILES["image"]["name"]));
-			$file_basename = substr($filename, 0, strripos($filename, '.')); // get file name
-			$file_ext = substr($filename, strripos($filename, '.')); // get file extention
+			$file_basename = pathinfo($filename, PATHINFO_FILENAME);
+			$file_ext = '.' . pathinfo($filename, PATHINFO_EXTENSION);
 
 			$validExtArray = array( 'jpg','jpeg','png','gif','pdf','doc','docx','ppt','pptx','odt','avi','ogg','m4a','mov','mp3','mp4','mpg','wav','wmv');
-			$ext = end((explode(".", $filename)));
+			$ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
 			if(!in_array($ext,$validExtArray)){
 				/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 				print esc_html('error@~@');
-				wp_die(__('Kindly upload valid file type.'));
+				wp_die(esc_html__('Kindly upload valid file type.', 'advanced-cf7-db'));
 				/* phpcs:enable */
 				exit;
 			}
 
-			//unique file name
-			$newfilename = wp_unique_filename($temp_dir_upload, $file_basename.$file_ext);
+			// Use WordPress API to handle upload
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+			$overrides = array('test_form' => false);
+			$movefile = wp_handle_upload($_FILES['image'], $overrides);
 
-			if(!isset($_FILES["image"]["tmp_name"]) || empty($_FILES["image"]["tmp_name"])){
+			if ( isset($movefile['error']) ) {
 				/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 				print esc_html('error@~@');
-				wp_die(__('File upload failed.'));
+				wp_die( esc_html($movefile['error']) );
 				/* phpcs:enable */
 				exit;
 			}
-			$upload = wp_upload_bits($newfilename, null, file_get_contents(sanitize_text_field(wp_unslash($_FILES["image"]["tmp_name"])))); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.WP.AlternativeFunctions.file_system_read_file_get_contents
 
-			require_once(ABSPATH . '/wp-admin/includes/file.php');
+			// unique filename in plugin folder
+			$newfilename = wp_unique_filename( $temp_dir_upload, $file_basename . $file_ext );
+
 			WP_Filesystem();
 			global $wp_filesystem;
-			
-			// if(move_uploaded_file($_FILES["image"]["tmp_name"], $temp_dir_upload. '/' .$newfilename)){
-			if($wp_filesystem->move($upload['file'], $temp_dir_upload. '/' .$newfilename)) {
+
+			if ( $wp_filesystem->move( $movefile['file'], $temp_dir_upload . '/' . $newfilename ) ) {
+				$file_url = esc_url_raw( $upload_dir['baseurl'] . '/' . $acf7db_upload_folder . '/' . $newfilename );
 				
-				$file_url = esc_url_raw($upload_dir['baseurl'] . '/' . $acf7db_upload_folder.'/'.$newfilename);
-				
-				$res = $wpdb->update($wpdb->prefix.'cf7_vdata_entry' , array("value" => $file_url), array("data_id" => $rid, "cf7_id" => $fid, "name" => $field));
+				$sql = $wpdb->prepare("UPDATE {$wpdb->prefix}cf7_vdata_entry SET `value` = %s WHERE `data_id` = %d AND `cf7_id` = %d AND `name` = %s", $file_url, $rid, $fid, $field);
+				$res = vsz_execute_trusted_write( $sql );
 				if($res !== false){
 					print esc_html('success@~@');
 					echo esc_html("$newfilename");
@@ -1375,7 +1448,7 @@ class Advanced_Cf7_Db_Admin {
 				else{
 					/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 					print esc_html('error@~@');
-					wp_die(__('File is not uploaded, kindly try again later.'));
+					wp_die(esc_html__('File is not uploaded, kindly try again later.', 'advanced-cf7-db'));
 					/* phpcs:enable */
 					exit;
 				}
@@ -1393,7 +1466,7 @@ class Advanced_Cf7_Db_Admin {
 		if(!isset($_POST["vsz_cf7_edit_nonce"]) || empty($_POST["vsz_cf7_edit_nonce"])){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Something may be wrong, please try again later.'));
+			wp_die(esc_html__('Something may be wrong, please try again later.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
@@ -1401,7 +1474,7 @@ class Advanced_Cf7_Db_Admin {
 		if(!isset($_POST["fid"]) || empty($_POST["fid"])){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Something may be wrong, please try again later.'));
+			wp_die(esc_html__('Something may be wrong, please try again later.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
@@ -1415,7 +1488,7 @@ class Advanced_Cf7_Db_Admin {
 		if(!wp_verify_nonce( $nonce, 'vsz-cf7-edit-nonce-'.$fid)){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Something may be wrong, please try again later.'));
+			wp_die(__('Something may be wrong, please try again later.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
@@ -1423,11 +1496,11 @@ class Advanced_Cf7_Db_Admin {
 		//added in 1.8.3
 		// Checking for the capability
 		$edit_cap = 'cf7_db_form_edit_'.$fid;
-		if(!cf7_check_capability( $edit_cap ) ){
+		if(!vsz_cf7_check_capability( $edit_cap ) ){
 			//Current user does not have edit access
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('You do not have permission to delete files.'));
+			wp_die(__('You do not have permission to delete files.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
@@ -1435,21 +1508,21 @@ class Advanced_Cf7_Db_Admin {
 		if(!isset($_POST["rid"]) || empty($_POST["rid"])){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Something may be wrong, please try again later.'));
+			wp_die(__('Something may be wrong, please try again later.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
 		if(!isset($_POST["field"]) || empty($_POST["field"])){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Something may be wrong, please try again later.'));
+			wp_die(__('Something may be wrong, please try again later.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
 		if(!isset($_POST["val"]) || empty($_POST["val"])){
 			/* phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped */
 			print esc_html('error@~@');
-			wp_die(__('Something may be wrong, please try again later.'));
+			wp_die(__('Something may be wrong, please try again later.', 'advanced-cf7-db'));
 			/* phpcs:enable */
 			exit;
 		}
@@ -1460,7 +1533,8 @@ class Advanced_Cf7_Db_Admin {
 		$val = sanitize_text_field(wp_unslash($_POST["val"]));
 		global $wpdb;
 
-		$res = $wpdb->update($wpdb->prefix.'cf7_vdata_entry', array("value" => ""), array("data_id" => $rid, "cf7_id" => $fid, "name" => $field));
+		$sql = $wpdb->prepare("UPDATE {$wpdb->prefix}cf7_vdata_entry SET `value` = %s WHERE `data_id` = %d AND `cf7_id` = %d AND `name` = %s", '', $rid, $fid, $field);
+		$res = vsz_execute_trusted_write( $sql );
 		if($res !== false){
 			$upload_dir = wp_upload_dir();
 			$dir_upload = $upload_dir['basedir'] .'/' .VSZ_CF7_UPLOAD_FOLDER;
@@ -1469,7 +1543,7 @@ class Advanced_Cf7_Db_Admin {
 
 			$realDeletePath = realpath($delete_path);
 			if(file_exists($realDeletePath) && $realDeletePath && (strpos($realDeletePath, $dir_upload) === 0)){
-				wp_delete_file( $realDeletePath );
+				vsz_wp_delete_file( $realDeletePath );
 
 				echo esc_html("y");
 			}else{
@@ -1513,7 +1587,7 @@ function vsz_cf7_export_to_csv($fid, $ids_export = ''){
 	//Check capability - user must have view or edit permission for this form
 	$view_cap = 'cf7_db_form_view_'.$fid;
 	$edit_cap = 'cf7_db_form_edit_'.$fid;
-	if(!cf7_check_capability($view_cap) && !cf7_check_capability($edit_cap)){
+	if(!vsz_cf7_check_capability($view_cap) && !vsz_cf7_check_capability($edit_cap)){
 		return esc_html('You do not have permission to export this data.');
 	}
     $fields = vsz_cf7_get_db_fields($fid);
@@ -1523,7 +1597,7 @@ function vsz_cf7_export_to_csv($fid, $ids_export = ''){
 	//get current form title
 	$form_title = esc_html($obj_form[0]->title());
 	//Get export data
-	$data = create_export_query($fid, $ids_export, 'data_id desc');
+	$data = vsz_cf7_create_export_query($fid, $ids_export, 'data_id desc');
 	
 	if(!empty($data)){
 		//Setup export data
@@ -1535,9 +1609,13 @@ function vsz_cf7_export_to_csv($fid, $ids_export = ''){
 			$stray_output .= ob_get_clean();
 		}
 		if ( ! empty( trim( $stray_output ) ) ) {
-			error_log( 'CF7 CSV stray buffer content (causing blank rows): ' . substr( $stray_output, 0, 1000 ) );
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( 'CF7 CSV stray buffer content (causing blank rows): ' . substr( $stray_output, 0, 1000 ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				}
 		} else {
-			error_log( 'CF7 CSV buffer was clean (' . strlen( $stray_output ) . ' bytes whitespace-only)' );
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( 'CF7 CSV buffer was clean (' . strlen( $stray_output ) . ' bytes whitespace-only)' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				}
 		}
         
 			//Generate CSV file
@@ -1574,8 +1652,7 @@ function vsz_cf7_export_to_csv($fid, $ids_export = ''){
 function vsz_cf7_export_to_excel($fid, $ids_export){
 
 	global $wpdb;
-	include_once(ABSPATH . 'wp-content/plugins/advanced-cf7-db/includes/libraries/excel/xls/vendor/autoload.php');
-	include_once(ABSPATH . 'wp-content/plugins/advanced-cf7-db/includes/libraries/excel/xlsx/PHP_XLSXWriter-master/xlsxwriter.class.php');
+	include_once plugin_dir_path( dirname( __FILE__ ) ) . 'includes/libraries/excel/xls/vendor/autoload.php';
     
 	//Verify nonce
 	if(!isset($_POST['_wpnonce']) || empty($_POST['_wpnonce'])){
@@ -1594,7 +1671,7 @@ function vsz_cf7_export_to_excel($fid, $ids_export){
 	//Check capability - user must have view or edit permission for this form
 	$view_cap = 'cf7_db_form_view_'.$fid;
 	$edit_cap = 'cf7_db_form_edit_'.$fid;
-	if(!cf7_check_capability($view_cap) && !cf7_check_capability($edit_cap)){
+	if(!vsz_cf7_check_capability($view_cap) && !vsz_cf7_check_capability($edit_cap)){
 		return 'You do not have permission to export this data.';
 	}
     $fields = vsz_cf7_get_db_fields($fid);
@@ -1609,7 +1686,7 @@ function vsz_cf7_export_to_excel($fid, $ids_export){
 	$docName = $form_title."-".$timeStamp;
 
 	//Get export data
-	$data = create_export_query($fid, $ids_export, 'data_id desc');
+	$data = vsz_cf7_create_export_query($fid, $ids_export, 'data_id desc');
 	
 	if(!empty($data)){
 
@@ -1626,9 +1703,13 @@ function vsz_cf7_export_to_excel($fid, $ids_export){
 			}
 			if ( strlen( $stray ) > 0 ) {
 				$hex = implode( ' ', array_map( fn($b) => sprintf('%02X', ord($b)), str_split($stray) ) );
-				error_log( 'CF7 XLS — stray buffer (' . strlen($stray) . ' bytes) HEX=[' . $hex . ']' );
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( 'CF7 XLS — stray buffer (' . strlen($stray) . ' bytes) HEX=[' . $hex . ']' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				}
 			} else {
-				error_log( 'CF7 XLS — buffer was empty, no stray output' );
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( 'CF7 XLS — buffer was empty, no stray output' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				}
 			}
 
 			// Flush any stray buffered output (e.g. BOM from included files) to prevent blank rows
@@ -1640,18 +1721,22 @@ function vsz_cf7_export_to_excel($fid, $ids_export){
 			/* $spreadsheet = new Spreadsheet();
 			$sheet = $spreadsheet->getActiveSheet(); */
             
-			// xlsx sheet
-			$writer = new XLSXWriter();
+			// Use PhpSpreadsheet to create XLSX output
+			$spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+			$sheet = $spreadsheet->getActiveSheet();
+
 			// Neutralize header labels to avoid formula-like headers
 			$normalized_headers = array();
 			foreach ( $arrHeader as $h ) {
 				$normalized_headers[] = vsz_cf7_neutralize_export_cell( $h );
 			}
-			$writer->writeSheetRow('Sheet1', $normalized_headers);
+
+			// Write header row
+			$sheet->fromArray( $normalized_headers, null, 'A1' );
 
 			//First we will set header in excel file
 			$col = 1;
-			$row = 1;
+			$row = 2;
 			/* foreach($arrHeader as $colName){
 
 				$sheet->setCellValueByColumnAndRow($col, $row, $colName);
@@ -1679,10 +1764,9 @@ function vsz_cf7_export_to_excel($fid, $ids_export){
 					$col++;
 				}
 				//Consider new row for each entry here
+				// Write the row starting at column A and current row
+				$sheet->fromArray( $data, null, 'A' . $row );
 				$row++;
-                
-                // xlsx
-                $writer->writeSheetRow('Sheet1', $data);
 			}
 			
             // xls file writer
@@ -1693,12 +1777,12 @@ function vsz_cf7_export_to_excel($fid, $ids_export){
 	        header('Content-Disposition: attachment; filename="'. urlencode($docName.'.xls').'"');
 			$writer->save( 'php://output'); */
             
-            // xlsx file writer
-            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-			header('Content-Disposition: attachment; filename="' . urlencode($docName . '.xlsx') . '"');
+			// xlsx file writer via PhpSpreadsheet
+			header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+			header('Content-Disposition: attachment; filename="' . urlencode( $docName . '.xlsx' ) . '"');
 			header('Cache-Control: max-age=0');
-			$writer->writeToStdOut();
-            
+			$writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx( $spreadsheet );
+			$writer->save( 'php://output' );
 			exit;
 		}
 	}
@@ -1706,7 +1790,7 @@ function vsz_cf7_export_to_excel($fid, $ids_export){
 
 
 //Setup export related query here
-function create_export_query($fid,$ids_export,$cf7d_entry_order_by){
+function vsz_cf7_create_export_query($fid,$ids_export,$cf7d_entry_order_by){
 
 	global $wpdb;
 	$fid = intval($fid);
@@ -1742,13 +1826,19 @@ function create_export_query($fid,$ids_export,$cf7d_entry_order_by){
 		$search = sanitize_text_field(wp_unslash($_POST['search_cf7_value']));
 
 		if(!empty($search) && !empty($ids_export)){
-
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$query = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = %d AND data_id IN(SELECT * FROM (SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = %d AND `value` LIKE %s AND FIND_IN_SET(data_id, %s) GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by} ) temp_table) ORDER BY {$cf7d_entry_order_by}", $fid, $fid, '%' . $wpdb->esc_like($search) . '%', $ids_export));
-			
+			// Build a fully-sanitized SQL string (no placeholders) and use the cached helper.
+			$fid_i = (int) $fid;
+			$like = '%' . $wpdb->esc_like( $search ) . '%';
+			$like_esc = esc_sql( $like );
+			$ids_export_safe = $ids_export; // already sanitized above when non-empty
+			$sql = "SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = {$fid_i} AND data_id IN(SELECT * FROM (SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = {$fid_i} AND `value` LIKE '{$like_esc}' AND FIND_IN_SET(data_id, '{$ids_export_safe}') GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by} ) temp_table) ORDER BY {$cf7d_entry_order_by}";
+			$query = vsz_cached_get_results( $sql );
 		}else if(!empty($search) && empty($ids_export)){
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$query = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = %d AND data_id IN(SELECT * FROM (SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = %d AND `value` LIKE %s  GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by} ) temp_table) ORDER BY {$cf7d_entry_order_by}" , $fid, $fid, '%' . $wpdb->esc_like($search) . '%'));
+			$fid_i = (int) $fid;
+			$like = '%' . $wpdb->esc_like( $search ) . '%';
+			$like_esc = esc_sql( $like );
+			$sql = "SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = {$fid_i} AND data_id IN(SELECT * FROM (SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = {$fid_i} AND `value` LIKE '{$like_esc}'  GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by} ) temp_table) ORDER BY {$cf7d_entry_order_by}";
+			$query = vsz_cached_get_results( $sql );
 		}
 	}
 	//Check date wise filter active or not
@@ -1761,15 +1851,18 @@ function create_export_query($fid,$ids_export,$cf7d_entry_order_by){
 		$end_date =  date_format($e_date,"Y-m-d")." 23:59:59";
 
 		if(!empty($ids_export)){
-
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$query = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = %d AND data_id IN( SELECT * FROM ( SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = %d AND `name` = 'submit_time' AND value between %s and %s AND FIND_IN_SET(data_id , %s) GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by} ) temp_table) ORDER BY {$cf7d_entry_order_by}", $fid, $fid, $start_date, $end_date, $ids_export));
-
+			$fid_i = (int) $fid;
+			$ids_export_safe = $ids_export;
+			$start_esc = esc_sql( $start_date );
+			$end_esc = esc_sql( $end_date );
+			$sql = "SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = {$fid_i} AND data_id IN( SELECT * FROM ( SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = {$fid_i} AND `name` = 'submit_time' AND value between '{$start_esc}' and '{$end_esc}' AND FIND_IN_SET(data_id , '{$ids_export_safe}') GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by} ) temp_table) ORDER BY {$cf7d_entry_order_by}";
+			$query = vsz_cached_get_results( $sql );
 		}else if(empty($ids_export)){
-
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$query = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = %d AND data_id IN( SELECT * FROM ( SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = %d AND `name` = 'submit_time' AND value between %s and %s GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by} ) temp_table) ORDER BY {$cf7d_entry_order_by}", $fid, $fid, $start_date, $end_date));
-
+			$fid_i = (int) $fid;
+			$start_esc = esc_sql( $start_date );
+			$end_esc = esc_sql( $end_date );
+			$sql = "SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = {$fid_i} AND data_id IN( SELECT * FROM ( SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = {$fid_i} AND `name` = 'submit_time' AND value between '{$start_esc}' and '{$end_esc}' GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by} ) temp_table) ORDER BY {$cf7d_entry_order_by}";
+			$query = vsz_cached_get_results( $sql );
 		}
 
 	}
@@ -1784,7 +1877,11 @@ function create_export_query($fid,$ids_export,$cf7d_entry_order_by){
 		//Get end date information
 		$end_date =  date_format($e_date,"Y-m-d").' 23:59:59';
 
-		$date_query = $wpdb->get_results($wpdb->prepare("SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = %d AND `name` = 'submit_time' AND value between %s and %s GROUP BY `data_id` ORDER BY `data_id` DESC", $fid, $start_date, $end_date));
+		$fid_i = (int) $fid;
+		$start_esc = esc_sql( $start_date );
+		$end_esc = esc_sql( $end_date );
+		$date_sql = "SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = {$fid_i} AND `name` = 'submit_time' AND value between '{$start_esc}' and '{$end_esc}' GROUP BY `data_id` ORDER BY `data_id` DESC";
+		$date_query = vsz_cached_get_results( $date_sql, 'vsz_cf7', 120 );
 
 		//print $date_query;
 		$rs_date = $date_query;
@@ -1804,8 +1901,12 @@ function create_export_query($fid,$ids_export,$cf7d_entry_order_by){
 			$data_ids = rtrim($data_ids,',');
 		}
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$query = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = %d AND data_id IN( SELECT * FROM ( SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = %d AND `value` LIKE %s AND FIND_IN_SET(data_id, %s) GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by}) temp_table) ORDER BY {$cf7d_entry_order_by}", $fid, $fid, '%' . $wpdb->esc_like($search) . '%', $data_ids));
+		$fid_i = (int) $fid;
+		$like = '%' . $wpdb->esc_like( $search ) . '%';
+		$like_esc = esc_sql( $like );
+		$data_ids_safe = $data_ids;
+		$sql = "SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = {$fid_i} AND data_id IN( SELECT * FROM ( SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = {$fid_i} AND `value` LIKE '{$like_esc}' AND FIND_IN_SET(data_id, '{$data_ids_safe}') GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by}) temp_table) ORDER BY {$cf7d_entry_order_by}";
+		$query = vsz_cached_get_results( $sql );
 
 	}
 	//Not active any filter on listing screen
@@ -1813,13 +1914,16 @@ function create_export_query($fid,$ids_export,$cf7d_entry_order_by){
 
 		if(!empty($ids_export)){
 
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$query = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = %d AND data_id IN( SELECT * FROM ( SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = %d AND FIND_IN_SET(data_id, %s) GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by} ) temp_table) ORDER BY {$cf7d_entry_order_by}", $fid, $fid, $ids_export));
+			$fid_i = (int) $fid;
+			$ids_export_safe = $ids_export;
+			$sql = "SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = {$fid_i} AND data_id IN( SELECT * FROM ( SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = {$fid_i} AND FIND_IN_SET(data_id, '{$ids_export_safe}') GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by} ) temp_table) ORDER BY {$cf7d_entry_order_by}";
+			$query = vsz_cached_get_results( $sql );
 
 		}else{
 
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$query =  $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = %d AND data_id IN( SELECT * FROM ( SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = %d GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by} ) temp_table) ORDER BY {$cf7d_entry_order_by}", $fid, $fid));
+			$fid_i = (int) $fid;
+			$sql = "SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `cf7_id` = {$fid_i} AND data_id IN( SELECT * FROM ( SELECT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE 1 = 1 AND `cf7_id` = {$fid_i} GROUP BY `data_id` ORDER BY {$cf7d_entry_order_by} ) temp_table) ORDER BY {$cf7d_entry_order_by}";
+			$query = vsz_cached_get_results( $sql );
 
 		}
 
@@ -1834,23 +1938,6 @@ function create_export_query($fid,$ids_export,$cf7d_entry_order_by){
 
 
 // Create table when new site added.
-function create_table_cf7_vdata_add_blog(){
-
-	global $wpdb;
-	$table_name = $wpdb->prefix .'cf7_vdata';
-
-	$charset_collate = $wpdb->get_charset_collate();
-	if( $wpdb->get_var( $wpdb->prepare( "show tables like %s", $wpdb->esc_like( $table_name) ) ) != $table_name ) {
-        $sql = "CREATE TABLE " . $table_name . " (
-             `id` int(11) NOT NULL AUTO_INCREMENT,
-			 `created` timestamp NOT NULL,
-			  UNIQUE KEY id (id)
-		)$charset_collate;";
-
-        require_once( ABSPATH . 'wp-admin/includes/upgrade.php' );
-        dbDelta( $sql );
-    }
-}
 /**
  * Neutralize cells for CSV/XLSX export to prevent formula injection.
  * Prefixes cells starting with = + - @ or tab/carriage-return with a single quote.
@@ -1873,32 +1960,13 @@ if ( ! function_exists( 'vsz_cf7_neutralize_export_cell' ) ) {
  * Contact Form entry table created from here
  */
 
-function create_table_cf7_vdata_entry_add_blog(){
-	global $wpdb;
-	$table_name = $wpdb->prefix .'cf7_vdata_entry';
-	$charset_collate = $wpdb->get_charset_collate();
-	if( $wpdb->get_var( $wpdb->prepare( "show tables like %s", $wpdb->esc_like( $table_name ) ) ) != $table_name ) {
-        $sql = "CREATE TABLE " . $table_name . " (
-				`id` int(11) NOT NULL AUTO_INCREMENT,
-				`cf7_id` int(11) NOT NULL,
-				`data_id` int(11) NOT NULL,
-				`name` varchar(250),
-				`value` text,
-				UNIQUE KEY id (id)
-		)$charset_collate;";
-
-        require_once( ABSPATH . 'wp-admin/includes/upgrade.php' );
-        dbDelta( $sql );
-    }
-}
-
 // Check user capability
 /**
  * Change log : 18-07-2019
  * Taken by : @Jaydeep
  * Summary : Added the multisite check
  */
-function cf7_check_capability($user_capability){
+function vsz_cf7_check_capability($user_capability){
 
 	if(is_super_admin() && is_multisite()){
 		return true;

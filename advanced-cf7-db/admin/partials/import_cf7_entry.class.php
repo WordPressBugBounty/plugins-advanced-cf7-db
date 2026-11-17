@@ -22,7 +22,8 @@ $vsz_cf7_csv_upload_error = new WP_Error;
 
 // Verify the current user can upload or delete files
 ////add in 1.8.3
-if(!current_user_can('upload_files') ){
+//modify in 2.1.4
+if(!current_user_can('manage_options') ){
 	// This nonce is not valid.
 	$msg = 'You do not have permission to import file.';
 	$vsz_cf7_csv_upload_error->add('fill_form_fields','You do not have permission to import file.');
@@ -229,6 +230,7 @@ if(isset($_POST['submit']) && isset($_FILES['importFormList']) && !empty($_FILES
 
 								//Insert current form submission time in database
 								$time = gmdate('Y-m-d H:i:s');
+								// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.DirectQuery -- write with prepared values
 								$wpdb->query($wpdb->prepare("INSERT INTO {$wpdb->prefix}cf7_vdata(`created`) VALUES (%s)", $time));
 								//Get last inserted id
 								$data_id = (int)$wpdb->insert_id;
@@ -250,8 +252,9 @@ if(isset($_POST['submit']) && isset($_FILES['importFormList']) && !empty($_FILES
 											}
 											$k = htmlspecialchars($k);
 											//It is prevent JS injection
-											$v = sanitize_textarea_field($v);
+											$v = vsz_sanitize_textarea_field($v);
 											//$v = htmlspecialchars($v);
+											// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.DirectQuery -- write with prepared values
 											$wpdb->query($wpdb->prepare("INSERT INTO {$wpdb->prefix}cf7_vdata_entry(`cf7_id`, `data_id`, `name`, `value`) VALUES (%d,%d,%s,%s)", $fid, $data_id, $k, $v));
 										}
 									}//Close foreach
