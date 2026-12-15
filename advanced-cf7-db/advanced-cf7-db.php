@@ -9,7 +9,7 @@
  * Plugin Name:       Vsourz Form Entries for Contact Form 7
  * Plugin URI:        https://wordpress.org/plugins/advanced-cf7-db/
  * Description:       Save Contact Form 7 submissions to the database and view, search, export, import, and manage entries.
- * Version:           2.1.6
+ * Version:           2.1.7
  * Author:            Vsourz Digital
  * Author URI:        https://www.vsourz.com
  * License:           GPL-2.0+
@@ -105,7 +105,7 @@ if ( ! defined( 'WPINC' ) ) {
 	die;
 }
 global $vsz_cf7db_current_version;
-$vsz_cf7db_current_version = '2.1.6';
+$vsz_cf7db_current_version = '2.1.7';
 /**
  * Defining all the table names and setting their prefix here
  */

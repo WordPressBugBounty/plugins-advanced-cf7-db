@@ -51,6 +51,10 @@ $fid = '';
 //Get selected form Id value
 if(isset($_POST['import_cf7_id']) && !empty($_POST['import_cf7_id'])){
 	$fid = intval(sanitize_text_field(wp_unslash($_POST['import_cf7_id'])));
+	// Verify the current user has edit capability for the submitted form
+	if(empty($fid) || !vsz_cf7_check_capability('cf7_db_form_edit_'.$fid)){
+		$vsz_cf7_csv_upload_error->add('fill_form_fields','You do not have permission to import entries for this form.');
+	}
 }
 else{
 	$vsz_cf7_csv_upload_error->add('fill_form_id','First select any form then import sheet.');

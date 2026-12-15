@@ -3,7 +3,7 @@ Contributors: vsourz1td
 Tags: contact form 7 db, contact form db, advanced cf7 db, database, form entries
 Requires at least: 5.6
 Tested up to: 7.1
-Stable tag: 2.1.6
+Stable tag: 2.1.7
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -191,6 +191,9 @@ If you do not wish to use these services, avoid connecting via the plugin's conn
 
 
 == Changelog ==
+
+= 2.1.7 =
+* Security: Added a per-form capability check to CSV import. Users can now import entries only into forms they have edit permission for (`cf7_db_form_edit_{form_id}`), in addition to the existing `manage_options` requirement.
 
 = 2.1.6 =
 * Compatibility: Prefixed plugin functions, admin menu slugs (Developer Support, Add-ons, Import CSV), and script/style handles with `vsz_cf7` to avoid naming conflicts with other plugins.

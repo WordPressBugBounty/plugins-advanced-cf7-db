@@ -59,7 +59,7 @@
 /* 
  * Pagination 
  */
-.vsz-cf7-listing .pagination-links #current_page{ padding: 0 2px 0 10px; }
+.vsz-cf7-listing .pagination-links #current_page{ padding: 0 2px 0 10px; width: 45px !important;}
 /*
  * Mobile skin
  */

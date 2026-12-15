@@ -124,15 +124,14 @@ else{
 											foreach($arr_form_tag as $key => $arr_type){
 												if($arr_type['basetype'] == 'submit' || $arr_type['basetype'] == 'recaptcha') continue;
 												if(isset($arr_type['basetype']) && in_array($arr_type['basetype'],$arr_option_type)){
-													?>
-													<tr class="form-field form-required">
-														<td><?php esc_html_e('submit_ip','advanced-cf7-db'); ?></td>
-														<td><?php esc_html_e('text','advanced-cf7-db'); ?></td>
-														<td><input class="match-key" type="text" name="form_match_key[submit_ip]" value="Submitted From"></td>
-													</tr>
-													<tr class="form-field form-required">
-														<td><?php esc_html_e('submit_time','advanced-cf7-db'); ?></td>
-														<td><?php esc_html_e('text','advanced-cf7-db'); ?></td>
+													?><tr class="form-field form-required">
+														<td><?php print esc_html($arr_type['name']); ?></td>
+														<td><?php print esc_html($arr_type['basetype']); ?></td>
+														<td>
+															<input class="match-key" type="text" name="form_match_key[<?php print esc_html($arr_type['name']);?>]" value="<?php print esc_html($arr_type['name']); ?>">
+															<!-- Define fields key related field type value -->
+															<input type="hidden" name="vsz_cf7_field_type[<?php print esc_html($arr_type['name']); ?>]" value="<?php print esc_html($arr_type['basetype']); ?>">
+														</td>
 													</tr><?php
 												}
 												else{
