@@ -968,6 +968,25 @@ class Advanced_Cf7_Db_Admin {
 						wp_die(esc_html__('You do not have permission to delete files.', 'advanced-cf7-db'));
 					}
 
+					// Security fix: restrict requested entry IDs to those actually owned by $fid.
+					// The capability check above is scoped to $fid, but $del_id is a global entry ID;
+					// without this filter a caller could delete entries belonging to another form.
+					$requested_ids = array_filter( array_map( 'intval', explode( ',', $del_id ) ) );
+					if ( empty( $requested_ids ) ) {
+						return;
+					}
+					$id_placeholders = implode( ',', array_fill( 0, count( $requested_ids ), '%d' ) );
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.DirectQuery -- ownership check before deletion
+					$owned_ids = $wpdb->get_col( $wpdb->prepare(
+						"SELECT DISTINCT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE cf7_id = %d AND data_id IN ($id_placeholders)",
+						array_merge( array( $fid ), $requested_ids )
+					) );
+					if ( empty( $owned_ids ) ) {
+						// None of the requested entries belong to this form — fail closed, delete nothing.
+						return;
+					}
+					$del_id = implode( ',', array_map( 'intval', $owned_ids ) );
+
 					// Checking for file type
 					$arr_field_type_info = vsz_field_type_info($fid);
 
@@ -1107,11 +1126,20 @@ class Advanced_Cf7_Db_Admin {
 		//If entry not empty
 			if(!empty($rid)){
 			//Get entry related all fields information
-			$rows = $this->cached_get_results("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `data_id` = %d", $rid, 'vsz_cf7', 60 );
+			// Security fix: bind the query to the authorized form ($fid) so a caller
+			// cannot read entries belonging to a different form by supplying a foreign $rid.
+			$rows = $this->cached_get_results("SELECT * FROM {$wpdb->prefix}cf7_vdata_entry WHERE `data_id` = %d AND `cf7_id` = %d", $rid, $fid, 'vsz_cf7', 60 );
 			$return = array();
+			//Get file-type field names of this form
+			$file_fields = vsz_cf7_get_file_field_names($fid);
 			//Set all fields name in array
 			foreach ($rows as $k => $v) {
-				$return[$v->name] = stripslashes($v->value);
+				$value = stripslashes($v->value);
+				//File fields must hold an http(s) URL only; anything else is returned empty
+				if(in_array($v->name, $file_fields, true)){
+					$value = preg_match('#^https?://#i', $value) ? esc_url_raw($value) : '';
+				}
+				$return[$v->name] = $value;
 			}
 			//All fields encode in JSON format and return in AJAX request
 			exit(json_encode($return));

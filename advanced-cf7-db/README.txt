@@ -2,8 +2,8 @@
 Contributors: vsourz1td
 Tags: contact form 7 db, contact form db, advanced cf7 db, database, form entries
 Requires at least: 5.6
-Tested up to: 7.1
-Stable tag: 2.1.7
+Tested up to: 7.2
+Stable tag: 2.1.8
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -191,6 +191,10 @@ If you do not wish to use these services, avoid connecting via the plugin's conn
 
 
 == Changelog ==
+
+= 2.1.8 =
+* Security: Fixed an unauthenticated stored Cross-Site Scripting issue (CVE-2026-136592) via Contact Form 7 file-type fields. Text posted under a file field is no longer stored (only real uploads are saved), file field values returned to the edit popup are limited to http(s) URLs, and the popup now builds the Download link with DOM methods instead of HTML string concatenation.
+* Security: Fixed a cross-form object-authorization issue where a user with delegated edit access to form A could read or delete entries belonging to form B using form A's valid nonces and a known global entry ID. The entry read handler now binds the query to the authorized form (`WHERE data_id = %d AND cf7_id = %d`), and the bulk-delete handler now intersects requested entry IDs against entries owned by the authorized form before deletion, failing closed when none match.
 
 = 2.1.7 =
 * Security: Added a per-form capability check to CSV import. Users can now import entries only into forms they have edit permission for (`cf7_db_form_edit_{form_id}`), in addition to the existing `manage_options` requirement.

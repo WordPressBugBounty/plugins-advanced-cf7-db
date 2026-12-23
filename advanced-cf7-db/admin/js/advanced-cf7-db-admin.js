@@ -274,7 +274,7 @@ jQuery(document).ready(function($) {
 							// var filename = el;
 							jQuery('form#cf7d-modal-form-edit-value .field-' + index).attr('value', filename);
 							jQuery('form#cf7d-modal-form-edit-value .field-' + index).css("border","");
-							jQuery('form#cf7d-modal-form-edit-value .field-' + index).parent().append('<a class="margin_left" href="'+el+'" target="_blank" download >Download</a>');
+							jQuery('form#cf7d-modal-form-edit-value .field-' + index).parent().append(vsz_cf7_build_download_link(el));
 							jQuery('form#cf7d-modal-form-edit-value .field-' + index).parent().append('<a value="Change" class="vsz_cf7_db_file_edit" style="margin-left: 10px;" href="javascript:void(0);" >Remove</a>');
 							add_remove_file(index, filename);
 						}
@@ -372,6 +372,16 @@ function validateEmail(email) {
 	var expr = /^([\w-\.]+)@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.)|(([\w-]+\.)+))([a-zA-Z]{2,10}|[0-9]{1,3})(\]?)$/;
 	return expr.test(email);
 };
+
+// Build the file "Download" link with DOM methods so stored values can never inject markup or attributes.
+// Only http(s) URLs are used as the link target.
+function vsz_cf7_build_download_link(url){
+	var link = jQuery('<a>', { 'class': 'margin_left', target: '_blank', download: '' }).text('Download');
+	if(typeof url === 'string' && /^https?:\/\//i.test(url)){
+		link.attr('href', url);
+	}
+	return link;
+}
 
 // Define add remove file for edit section
 function add_remove_file(index,filename){
@@ -477,7 +487,7 @@ function add_remove_file(index,filename){
 
 														jQuery('form#cf7d-modal-form-edit-value .field-' + index).attr('value', filename);
 														jQuery('form#cf7d-modal-form-edit-value .field-' + index).css("border","");
-														jQuery('form#cf7d-modal-form-edit-value .field-' + index).parent().append('<a class="margin_left" href="'+el+'" target="_blank" download >Download</a>');
+														jQuery('form#cf7d-modal-form-edit-value .field-' + index).parent().append(vsz_cf7_build_download_link(el));
 														jQuery('form#cf7d-modal-form-edit-value .field-' + index).parent().append('<a value="Change" class="vsz_cf7_db_file_edit" style="margin-left: 10px;" href="javascript:void(0);" >Remove</a>');
 														jQuery('form#cf7d-modal-form-edit-value .field-' + index).show();
 														jQuery('form#cf7d-modal-form-edit-value .field-' + index).parent().find('.field-'+index+'-val').remove();
@@ -581,7 +591,7 @@ function add_remove_file(index,filename){
 
 								jQuery('form#cf7d-modal-form-edit-value .field-' + index).attr('value', filename);
 								jQuery('form#cf7d-modal-form-edit-value .field-' + index).css("border","");
-								jQuery('form#cf7d-modal-form-edit-value .field-' + index).parent().append('<a class="margin_left" href="'+el+'" target="_blank" download >Download</a>');
+								jQuery('form#cf7d-modal-form-edit-value .field-' + index).parent().append(vsz_cf7_build_download_link(el));
 								jQuery('form#cf7d-modal-form-edit-value .field-' + index).parent().append('<a value="Change" class="vsz_cf7_db_file_edit" style="margin-left: 10px;" href="javascript:void(0);" >Remove</a>');
 								jQuery('form#cf7d-modal-form-edit-value .field-' + index).show();
 								jQuery('form#cf7d-modal-form-edit-value .field-' + index).parent().find('.field-'+index+'-val').remove();

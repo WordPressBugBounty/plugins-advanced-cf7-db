@@ -123,10 +123,15 @@ function vsz_cf7_before_send_email($contact_form){
 
 	if(!empty($arr_contact_form_ids) && is_array($arr_contact_form_ids) && in_array($cf7_id, $arr_contact_form_ids)) return;
 
+	$cf7_form_object = $contact_form;
 	$contact_form = vsz_cf7_get_posted_data($contact_form);
 
 	//for database installion
     $contact_form = vsz_cf7_add_extra_fields($contact_form);
+
+	// Never store visitor-posted text for file-type fields. Only the URL of a real,
+	// processed upload (set by the filter below) may become a file field's value.
+	$contact_form = vsz_cf7_clear_file_field_values($contact_form, $cf7_form_object);
 
 	$contact_form = (object) apply_filters('vsz_cf7_modify_form_before_insert_data', $contact_form);
 
@@ -183,6 +188,48 @@ function vsz_cf7_before_send_email($contact_form){
 		do_action('vsz_cf7_after_insert_db', $contact_form, $cf7_id, $data_id);
 	}
 
+}
+
+/**
+ * Get the names of all file-type form tags of a Contact Form 7 form.
+ *
+ * @param WPCF7_ContactForm|int $form CF7 form object or form ID.
+ * @return array
+ */
+function vsz_cf7_get_file_field_names($form){
+	if(is_numeric($form) && class_exists('WPCF7_ContactForm')){
+		$form = WPCF7_ContactForm::get_instance((int) $form);
+	}
+	if(!is_object($form) || !method_exists($form, 'scan_form_tags')){
+		return array();
+	}
+	$names = array();
+	foreach((array) $form->scan_form_tags(array('basetype' => 'file')) as $tag){
+		if(!empty($tag->name)){
+			$names[] = $tag->name;
+		}
+	}
+	return $names;
+}
+
+/**
+ * Empty the posted values of file-type fields before they are stored.
+ * A file field's value is set only from a real upload, never from posted text.
+ *
+ * @param object $contact_form     Submission data object (with posted_data array).
+ * @param object $cf7_form_object  Original WPCF7_ContactForm object.
+ * @return object
+ */
+function vsz_cf7_clear_file_field_values($contact_form, $cf7_form_object){
+	if(!is_object($contact_form) || !isset($contact_form->posted_data) || !is_array($contact_form->posted_data)){
+		return $contact_form;
+	}
+	foreach(vsz_cf7_get_file_field_names($cf7_form_object) as $name){
+		if(array_key_exists($name, $contact_form->posted_data)){
+			$contact_form->posted_data[$name] = '';
+		}
+	}
+	return $contact_form;
 }
 
 /*
